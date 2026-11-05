@@ -1,7 +1,7 @@
 # documentation and test material are kept out of the repository
-README.md
 IMPLEMENTATION_REPORT.md
 *.md
+!README.md
 tests/
 corpus/
 # build and evaluation output
