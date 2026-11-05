@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/rostamlabs/rembed"
 
@@ -23,12 +24,11 @@ import (
 const (
 	passagePrefix = "passage: " // document chunks
 	queryPrefix   = "query: "   // catalog titles (E5 asymmetric retrieval)
-	chunkLimit    = 400         // tokens per chunk, below the 512 model ceiling
-	chunkStride   = 350
 	maxMatches    = 10
-	snippetRunes  = 1200
-	charChunk     = 700 // ModeCategories window, as in the pilot evaluation
-	charOverlap   = 120
+	// A fragment above this many characters is split before embedding.
+	maxFragmentRunes = 1500
+	charChunk        = 700 // ModeCategories window, as in the pilot evaluation
+	charOverlap      = 120
 )
 
 // Catalog modes. ModeCategories reproduces the pilot A/B evaluation:
@@ -148,7 +148,7 @@ func dot(a, b []float32) float64 {
 // the best-scoring chunk at or above the threshold. Similarity is cosine
 // similarity, not a probability.
 func (e *Engine) Analyze(ctx context.Context, j document.Job) (analyzer.Analysis, error) {
-	all, err := e.Scores(ctx, j.Text)
+	all, err := e.ScoreFragments(ctx, j.Fragments)
 	if err != nil {
 		return analyzer.Analysis{}, err
 	}
@@ -211,33 +211,44 @@ func (e *Engine) verdict(all []result.Match) analyzer.Analysis {
 // sorted from highest to lowest, without applying the threshold. It exists for
 // calibration and evaluation.
 func (e *Engine) Scores(ctx context.Context, text string) ([]result.Match, error) {
+	return e.ScoreFragments(ctx, document.SplitChars(text, charChunk, charOverlap))
+}
+
+// ScoreFragments scores every fragment against the whole catalog and keeps,
+// per position, the best fragment. A fragment longer than maxFragmentRunes is
+// cut into smaller windows first, because the model reads at most 512 tokens
+// and would silently ignore the rest. Locators are offsets in the full text.
+func (e *Engine) ScoreFragments(ctx context.Context, fragments []document.Fragment) ([]result.Match, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	var chunks []Chunk
-	if e.mode == ModeCategories {
-		chunks = ChunkChars(text, charChunk, charOverlap)
-	} else {
-		count := func(w string) int { return len(e.emb.Tokenize(w)) - 2 } // minus <s> and </s>
-		chunks = ChunkText(text, count, chunkLimit, chunkStride)
+	type piece struct {
+		index, lo, hi int
+		text          string
+	}
+	var pieces []piece
+	for _, f := range fragments {
+		if utf8.RuneCountInString(f.Text) <= maxFragmentRunes {
+			pieces = append(pieces, piece{f.Index, f.Start, f.End, f.Text})
+			continue
+		}
+		for _, sub := range document.SplitChars(f.Text, charChunk, charOverlap) {
+			pieces = append(pieces, piece{f.Index, f.Start + sub.Start, f.Start + sub.End, sub.Text})
+		}
 	}
 	best := map[string]result.Match{}
-	for _, c := range chunks {
+	for _, c := range pieces {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		v, err := e.emb.Embed(ctx, []string{passagePrefix + c.Text})
+		v, err := e.emb.Embed(ctx, []string{passagePrefix + c.text})
 		if err != nil {
 			return nil, fmt.Errorf("semantic analysis: %w", err)
-		}
-		snippet := []rune(c.Text)
-		if len(snippet) > snippetRunes {
-			snippet = snippet[:snippetRunes]
 		}
 		for _, p := range e.positions {
 			s := dot(p.Vec, v[0])
 			if cur, ok := best[p.ID]; !ok || s > cur.Similarity {
 				best[p.ID] = result.Match{PositionID: p.ID, SectionTitle: p.Title, Category: p.Category, Similarity: s,
-					MatchedText: string(snippet), Locator: fmt.Sprintf("char:%d-%d", c.Lo, c.Hi)}
+					FragmentIndex: c.index, Locator: fmt.Sprintf("char:%d-%d", c.lo, c.hi)}
 			}
 		}
 	}

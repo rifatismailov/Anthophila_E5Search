@@ -28,7 +28,7 @@ func TestRecoveryAndSerialClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, job, ok, err := s.ClaimNext()
-	if err != nil || !ok || got != id || job.Text != j.Text {
+	if err != nil || !ok || got != id || len(job.Fragments) != 1 || job.Fragments[0].Text != "secret body" {
 		t.Fatalf("recovered claim: %q %v %v", got, ok, err)
 	}
 	raw, err := os.ReadFile(filepath.Join(filepath.Dir(s.path), "queue.json"))

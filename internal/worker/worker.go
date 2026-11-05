@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/rifatismailov/Anthophila_E5Search/internal/analyzer"
+	"github.com/rifatismailov/Anthophila_E5Search/internal/document"
+	"github.com/rifatismailov/Anthophila_E5Search/internal/evidence"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/queue"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/result"
 )
@@ -14,6 +16,7 @@ type Processor struct {
 	Queue        *queue.Store
 	Analyzer     analyzer.Engine
 	Results      *result.Store
+	Evidence     *evidence.Store // optional; nil disables evidence files
 	PollInterval time.Duration
 }
 
@@ -61,12 +64,19 @@ func (p *Processor) ProcessOne(ctx context.Context) (bool, error) {
 	if err != nil || !found {
 		return false, err
 	}
-	analysis, analyzeErr := p.Analyzer.Analyze(ctx, job)
-	if analyzeErr != nil {
+	fail := func(err error) (bool, error) {
 		if releaseErr := p.Queue.Release(id); releaseErr != nil {
 			return true, releaseErr
 		}
-		return true, analyzeErr
+		return true, err
+	}
+	// Jobs queued by an older version are converted to the current schema.
+	if err := job.Prepare(); err != nil {
+		return fail(err)
+	}
+	analysis, analyzeErr := p.Analyzer.Analyze(ctx, job)
+	if analyzeErr != nil {
+		return fail(analyzeErr)
 	}
 	if analysis.Matches == nil {
 		analysis.Matches = []result.Match{} // the output schema promises a list, never null
@@ -76,33 +86,44 @@ func (p *Processor) ProcessOne(ctx context.Context) (bool, error) {
 		status = "matches_found"
 	}
 	record := result.Record{
-		JobID:          id,
-		DocumentSHA256: job.DocumentSHA256,
-		Document:       metadataString(job.Metadata, "file_name"),
-		DocumentType:   job.DocumentType,
-		Metadata:       job.Metadata,
-		CheckedAt:      time.Now().UTC(),
-		Status:         status,
-		Verdict:        analysis.Verdict,
-		VerdictScore:   analysis.Score,
-		Matches:        analysis.Matches,
+		JobID:        id,
+		CheckedAt:    time.Now().UTC(),
+		Status:       status,
+		Verdict:      analysis.Verdict,
+		VerdictScore: analysis.Score,
+		Document:     job.Document,
+		Metadata:     job.Metadata,
+		Matches:      analysis.Matches,
 	}
-	if record.Document == "" {
-		record.Document = "(name not supplied)"
+	if record.Document.Name == "" {
+		record.Document.Name = "(name not supplied)"
+	}
+	// Evidence first: an event that names an evidence file must never be
+	// written before that file exists.
+	if p.Evidence != nil && len(analysis.Matches) != 0 {
+		if err := p.Evidence.Save(evidence.Item{Ref: id, SHA256: job.Document.SHA256, Document: job.Document.Name,
+			Fragments: matchedFragments(job, analysis.Matches)}); err != nil {
+			return fail(err)
+		}
+		record.EvidenceRef = id
 	}
 	if err := p.Results.Append(record); err != nil {
-		if releaseErr := p.Queue.Release(id); releaseErr != nil {
-			return true, releaseErr
-		}
-		return true, err
+		return fail(err)
 	}
 	return true, p.Queue.Complete(id)
 }
 
-func metadataString(metadata map[string]any, key string) string {
-	if metadata == nil {
-		return ""
+// matchedFragments returns the distinct fragments that produced a match.
+func matchedFragments(job document.Job, matches []result.Match) []document.Fragment {
+	want := map[int]bool{}
+	for _, m := range matches {
+		want[m.FragmentIndex] = true
 	}
-	value, _ := metadata[key].(string)
-	return value
+	var out []document.Fragment
+	for _, f := range job.Fragments {
+		if want[f.Index] {
+			out = append(out, f)
+		}
+	}
+	return out
 }

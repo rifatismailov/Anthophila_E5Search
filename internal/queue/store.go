@@ -50,7 +50,7 @@ func Open(path string, protector Protector) (*Store, error) {
 }
 
 func (s *Store) Enqueue(job document.Job) (string, error) {
-	if err := job.Validate(); err != nil {
+	if err := job.Prepare(); err != nil {
 		return "", err
 	}
 	payload, err := json.Marshal(job)

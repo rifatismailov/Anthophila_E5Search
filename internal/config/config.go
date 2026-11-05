@@ -27,7 +27,7 @@ func DefaultPath() string {
 	if base == "" {
 		base = os.TempDir()
 	}
-	return filepath.Join(base, "E5Search", "config.json")
+	return filepath.Join(base, "Anthophila_E5Search", "config.json")
 }
 
 func Load(path string) (Config, error) {

@@ -177,7 +177,7 @@ func execute(args []string) error {
 		if err := dec.Decode(&job); err != nil {
 			return fmt.Errorf("read job JSON: %w", err)
 		}
-		if err := job.Validate(); err != nil {
+		if err := job.Prepare(); err != nil {
 			return err
 		}
 		var response ipc.SubmitResponse
@@ -228,10 +228,10 @@ func execute(args []string) error {
 
 func defaultDataDir() string {
 	if programData := os.Getenv("ProgramData"); programData != "" {
-		return filepath.Join(programData, "E5Search")
+		return filepath.Join(programData, "Anthophila_E5Search")
 	}
 	if strings.TrimSpace(os.Getenv("HOME")) != "" {
-		return filepath.Join(os.Getenv("HOME"), ".local", "share", "E5Search")
+		return filepath.Join(os.Getenv("HOME"), ".local", "share", "Anthophila_E5Search")
 	}
-	return filepath.Join(os.TempDir(), "E5Search")
+	return filepath.Join(os.TempDir(), "Anthophila_E5Search")
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/rifatismailov/Anthophila_E5Search/internal/document"
+	"github.com/rifatismailov/Anthophila_E5Search/internal/evidence"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/ipc"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/model"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/queue"
@@ -30,7 +31,13 @@ func Run(ctx context.Context, dataDir, pipeName, modelDir, catalog, calibration,
 	if err != nil {
 		return err
 	}
-	processor := &worker.Processor{Queue: store, Analyzer: engine, Results: result.NewStore(filepath.Join(dataDir, "results.json"))}
+	processor := &worker.Processor{
+		Queue:    store,
+		Analyzer: engine,
+		// One compact JSON line per document, read by the Wazuh agent.
+		Results:  result.NewStore(filepath.Join(dataDir, "results", "E5Search-results.json")),
+		Evidence: evidence.NewStore(filepath.Join(dataDir, "evidence"), protector),
+	}
 	workerDone := make(chan error, 1)
 	go func() {
 		workerDone <- processor.Run(ctx)
