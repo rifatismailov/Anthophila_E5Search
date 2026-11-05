@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/rifatismailov/Anthophila_E5Search/internal/document"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/model"
 )
 
@@ -53,7 +54,8 @@ func main() {
 			}
 		}
 		text = strings.TrimSpace(text)
-		all, err := e.Scores(context.Background(), text)
+		frags := document.SplitChars(text, 700, 120)
+		all, err := e.ScoreFragments(context.Background(), frags)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

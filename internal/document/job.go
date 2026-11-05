@@ -90,7 +90,7 @@ func (j *Job) Prepare() error {
 			j.Document.Name, _ = j.Metadata["file_name"].(string)
 		}
 		j.Fragments = SplitChars(j.Text, DefaultChunkSize, DefaultChunkOverlap)
-		j.TextInfo = &TextInfo{TotalChars: utf8.RuneCountInString(j.Text), FragmentCount: len(j.Fragments),
+		j.TextInfo = &TextInfo{TotalChars: j.Fragments[len(j.Fragments)-1].End, FragmentCount: len(j.Fragments),
 			Chunking: &Chunking{Unit: "chars", Size: DefaultChunkSize, Overlap: DefaultChunkOverlap}}
 	}
 	j.Text, j.DocumentType, j.DocumentSHA256 = "", "", ""
@@ -114,6 +114,9 @@ func (j *Job) validate() error {
 		return errors.New("full document text is required: fragments must not be empty")
 	}
 	total, prevStart := 0, -1
+	if j.Fragments[0].Start != 0 {
+		return fmt.Errorf("fragment 0 must start at 0 (starts at %d): text at the beginning would be skipped", j.Fragments[0].Start)
+	}
 	for i, f := range j.Fragments {
 		if f.Index != i {
 			return fmt.Errorf("fragment %d has index %d: indexes must be 0,1,2,... in order", i, f.Index)
@@ -127,6 +130,9 @@ func (j *Job) validate() error {
 		if n := utf8.RuneCountInString(f.Text); f.End-f.Start != n {
 			return fmt.Errorf("fragment %d: end-start is %d but the text has %d characters", i, f.End-f.Start, n)
 		}
+		if f.Start > total {
+			return fmt.Errorf("gap in the text: characters %d-%d are in no fragment (fragment %d starts at %d)", total, f.Start, i, f.Start)
+		}
 		prevStart = f.Start
 		if f.End > total {
 			total = f.End
@@ -139,8 +145,8 @@ func (j *Job) validate() error {
 		if ti.FragmentCount != len(j.Fragments) {
 			return fmt.Errorf("text_info.fragment_count is %d but %d fragments were sent", ti.FragmentCount, len(j.Fragments))
 		}
-		if ti.TotalChars < total {
-			return fmt.Errorf("text_info.total_chars %d is smaller than the last fragment end %d", ti.TotalChars, total)
+		if ti.TotalChars != total {
+			return fmt.Errorf("text_info.total_chars is %d but the fragments end at %d: the text tail would be skipped or total_chars is wrong", ti.TotalChars, total)
 		}
 	}
 	return nil

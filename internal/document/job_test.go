@@ -15,6 +15,15 @@ func goodV2() Job {
 	}
 }
 
+func TestPrepareAllowsContiguousFragmentsWithoutOverlap(t *testing.T) {
+	j := Job{Document: Info{Format: "txt", SHA256: goodSHA},
+		TextInfo:  &TextInfo{TotalChars: 7, FragmentCount: 2},
+		Fragments: []Fragment{{Index: 0, Start: 0, End: 3, Text: "абв"}, {Index: 1, Start: 3, End: 7, Text: "гдеж"}}}
+	if err := j.Prepare(); err != nil {
+		t.Fatalf("contiguous fragments must be accepted: %v", err)
+	}
+}
+
 func TestPrepareV2Valid(t *testing.T) {
 	j := goodV2()
 	if err := j.Prepare(); err != nil {
@@ -34,6 +43,9 @@ func TestPrepareV2Rejects(t *testing.T) {
 		"start not growing": func(j *Job) { j.Fragments[1].Start = 0; j.Fragments[1].End = 5 },
 		"count mismatch":    func(j *Job) { j.TextInfo.FragmentCount = 9 },
 		"total too small":   func(j *Job) { j.TextInfo.TotalChars = 3 },
+		"tail not covered":  func(j *Job) { j.TextInfo.TotalChars = 20 },
+		"gap between":       func(j *Job) { j.Fragments[1].Start = 5; j.Fragments[1].End = 10; j.TextInfo.TotalChars = 10 },
+		"head skipped":      func(j *Job) { j.Fragments[0].Start = 1; j.Fragments[0].End = 4 },
 	}
 	for name, mutate := range cases {
 		j := goodV2()

@@ -10,3 +10,6 @@ scores*.json
 results.json
 queue.json
 config.json
+
+# local sender material (not part of the repository)
+yara_sender*
