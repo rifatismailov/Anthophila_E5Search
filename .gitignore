@@ -1,0 +1,12 @@
+# documentation and test material are kept out of the repository
+README.md
+IMPLEMENTATION_REPORT.md
+*.md
+tests/
+corpus/
+# build and evaluation output
+*.exe
+scores*.json
+results.json
+queue.json
+config.json
