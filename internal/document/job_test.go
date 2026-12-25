@@ -43,15 +43,41 @@ func TestPrepareV2Rejects(t *testing.T) {
 		"start not growing": func(j *Job) { j.Fragments[1].Start = 0; j.Fragments[1].End = 5 },
 		"count mismatch":    func(j *Job) { j.TextInfo.FragmentCount = 9 },
 		"total too small":   func(j *Job) { j.TextInfo.TotalChars = 3 },
-		"tail not covered":  func(j *Job) { j.TextInfo.TotalChars = 20 },
-		"gap between":       func(j *Job) { j.Fragments[1].Start = 5; j.Fragments[1].End = 10; j.TextInfo.TotalChars = 10 },
-		"head skipped":      func(j *Job) { j.Fragments[0].Start = 1; j.Fragments[0].End = 4 },
+		"end after a gap":   func(j *Job) { j.Fragments[1].Start = 5; j.Fragments[1].End = 10 },
+		"negative start":    func(j *Job) { j.Fragments[0].Start = -1; j.Fragments[0].End = 2 },
+		"blank legacy text": func(j *Job) { j.Fragments = nil; j.TextInfo = nil; j.Text = " \n " },
 	}
 	for name, mutate := range cases {
 		j := goodV2()
 		mutate(&j)
 		if err := j.Prepare(); err == nil {
 			t.Errorf("%s: invalid job accepted", name)
+		}
+	}
+}
+
+// The splitting algorithm leaves out windows of whitespace only.
+func TestPrepareAcceptsSkippedBlankWindows(t *testing.T) {
+	words := strings.Repeat("слово ", 200)
+	for name, text := range map[string]string{
+		"blank head":            strings.Repeat("\n", 800) + words,
+		"blank middle":          words + strings.Repeat("\n", 1500) + words,
+		"blank head and middle": strings.Repeat("\n", 800) + words + strings.Repeat("\n", 1500) + words,
+		"blank tail":            words + strings.Repeat("\n", 1500),
+	} {
+		j := Job{Document: Info{Format: "txt", SHA256: goodSHA}, Fragments: SplitChars(text, 700, 120)}
+		end, gap := 0, j.Fragments[0].Start > 0
+		for _, f := range j.Fragments {
+			gap = gap || f.Start > end
+			end = f.End
+		}
+		total := len([]rune(text))
+		if !gap && end == total {
+			t.Fatalf("%s: the text has no skipped window, the test checks nothing", name)
+		}
+		j.TextInfo = &TextInfo{TotalChars: total, FragmentCount: len(j.Fragments)}
+		if err := j.Prepare(); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

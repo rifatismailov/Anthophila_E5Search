@@ -264,13 +264,13 @@ func TestBusyFileIsRetried(t *testing.T) {
 
 func TestInvalidLinesAreRejectedEncrypted(t *testing.T) {
 	e := newEnv(t)
-	gap := strings.Replace(line(2), `"start":0`, `"start":1`, 1)
+	badLength := strings.Replace(line(2), `"start":0`, `"start":1`, 1)
 	unknown := strings.Replace(line(3), `"metadata"`, `"extra":1,"metadata"`, 1)
-	e.write(queueName, line(1), gap, unknown, line(4)[:200], line(5))
+	e.write(queueName, line(1), badLength, unknown, line(4)[:200], line(5))
 	e.cycle()
 	e.want(2, 0, 3)
 	raw, _ := os.ReadFile(filepath.Join(e.data, "rejected", "20261225T100000Z-42-2.bin"))
-	if plain, _ := (xorProtector{}).Unprotect(raw); string(plain) != gap {
+	if plain, _ := (xorProtector{}).Unprotect(raw); string(plain) != badLength {
 		t.Fatal("the rejected line is not kept as it was")
 	}
 	if log := e.log.String(); !strings.Contains(log, "line=2 sha256="+fmt.Sprintf("%064x", 2)) || !strings.Contains(log, "line=4 sha256=unknown") {
