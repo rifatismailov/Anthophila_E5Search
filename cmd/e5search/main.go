@@ -17,6 +17,7 @@ import (
 	"github.com/rifatismailov/Anthophila_E5Search/internal/ipc"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/queue"
 	"github.com/rifatismailov/Anthophila_E5Search/internal/servicehost"
+	"github.com/rifatismailov/Anthophila_E5Search/internal/wazuh"
 )
 
 const defaultPipe = appconfig.DefaultPipe
@@ -42,6 +43,10 @@ func execute(args []string) error {
 		modelDir := fs.String("model-dir", "", "local multilingual-e5-small directory (required)")
 		catalog := fs.String("catalog", "", "PSI search catalog JSON (required)")
 		threshold := fs.Float64("threshold", 0.875, "minimum cosine similarity for a critical_candidate verdict")
+		docscanDir := fs.String("docscan-dir", "", "folder of the DocScan queue (default %ProgramData%\\DocScan\\critical); off turns it off")
+		maxQueued := fs.Int("max-queued", 0, "documents in the queue before the DocScan intake pauses (default 10000)")
+		ossecDir := fs.String("ossec-dir", wazuh.DefaultDir(), "Wazuh agent directory")
+		noWazuh := fs.Bool("no-wazuh", false, "do not add the results file to ossec.conf of the Wazuh agent")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -66,12 +71,16 @@ func execute(args []string) error {
 				return fmt.Errorf("configured file or directory unavailable %q: %w", p, err)
 			}
 		}
-		c := appconfig.Config{DataDir: dataPath, Pipe: *pipeName, ModelDir: modelPath, Catalog: catalogPath, Threshold: *threshold}
+		c := appconfig.Config{DataDir: dataPath, Pipe: *pipeName, ModelDir: modelPath, Catalog: catalogPath, Threshold: *threshold,
+			DocScanDir: *docscanDir, MaxQueued: *maxQueued}
 		if err := appconfig.Save(*configPath, c); err != nil {
 			return err
 		}
 		fmt.Fprintf(os.Stdout, "configuration saved: %s\n", *configPath)
-		return nil
+		if *noWazuh {
+			return nil
+		}
+		return configureWazuh(*ossecDir, c.ResultsPath())
 	case "service":
 		fs := flag.NewFlagSet("service", flag.ContinueOnError)
 		configPath := fs.String("config", appconfig.DefaultPath(), "configuration file path")
@@ -82,6 +91,8 @@ func execute(args []string) error {
 		calibration := fs.String("calibration", "", "calibration JSON made by e5eval -mode calibrate")
 		catalogMode := fs.String("catalog-mode", "", "categories (default) or titles")
 		threshold := fs.Float64("threshold", 0.875, "minimum cosine similarity for a critical_candidate verdict")
+		docscanDir := fs.String("docscan-dir", "", "folder of the DocScan queue (default %ProgramData%\\DocScan\\critical); off turns it off")
+		maxQueued := fs.Int("max-queued", 0, "documents in the queue before the DocScan intake pauses (default 10000)")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
@@ -115,6 +126,10 @@ func execute(args []string) error {
 					c.Calibration = *calibration
 				case "threshold":
 					c.Threshold = *threshold
+				case "docscan-dir":
+					c.DocScanDir = *docscanDir
+				case "max-queued":
+					c.MaxQueued = *maxQueued
 				}
 			})
 			if c.ModelDir == "" || c.Catalog == "" {
@@ -147,7 +162,7 @@ func execute(args []string) error {
 			return loadErr
 		}
 		return servicehost.Run("E5Search", func(ctx context.Context) error {
-			return daemon.Run(ctx, c.DataDir, c.Pipe, c.ModelDir, c.Catalog, c.Calibration, c.CatalogMode, c.Threshold)
+			return daemon.Run(ctx, c)
 		})
 
 	case "submit":
@@ -224,6 +239,22 @@ func execute(args []string) error {
 	default:
 		return fmt.Errorf("unknown command %q; use configure, service, submit, or status", args[0])
 	}
+}
+
+func configureWazuh(dir, results string) error {
+	changed, err := wazuh.Configure(dir, results, wazuh.NewAgent(dir))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		fmt.Fprintf(os.Stdout, "Wazuh agent not found in %q: ossec.conf not changed\n", dir)
+		return nil
+	case err != nil:
+		return fmt.Errorf("configuration saved, but the Wazuh agent was not configured: %w", err)
+	case changed:
+		fmt.Fprintln(os.Stdout, "results file added to ossec.conf, Wazuh agent restarted")
+	default:
+		fmt.Fprintln(os.Stdout, "ossec.conf already has the results file")
+	}
+	return nil
 }
 
 func defaultDataDir() string {

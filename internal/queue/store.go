@@ -49,33 +49,64 @@ func Open(path string, protector Protector) (*Store, error) {
 	return s, nil
 }
 
+// ErrFull means the queue is at its limit; the caller keeps the document and
+// tries again later.
+var ErrFull = errors.New("queue is full")
+
+// maxLimitedBytes stops a limited Add earlier than the document count does. The
+// queue is one file that is rewritten on every change, so it must stay small
+// enough to hold in memory.
+const maxLimitedBytes = 256 << 20
+
+// Enqueue queues a document under a new random id.
 func (s *Store) Enqueue(job document.Job) (string, error) {
-	if err := job.Prepare(); err != nil {
-		return "", err
-	}
-	payload, err := json.Marshal(job)
-	if err != nil {
-		return "", err
-	}
-	sealed, err := s.protector.Protect(payload)
-	if err != nil {
-		return "", fmt.Errorf("encrypt queued document: %w", err)
-	}
 	id, err := newID()
 	if err != nil {
 		return "", err
+	}
+	_, err = s.Add(id, job, 0)
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+// Add queues a document under the given id. When it returns without an error
+// the document is on the disk. An id that is already queued is not added again
+// (added is false). With limit > 0 a queue of that many documents is ErrFull.
+func (s *Store) Add(id string, job document.Job, limit int) (added bool, err error) {
+	if id == "" {
+		return false, errors.New("queue item id is required")
+	}
+	if err := job.Prepare(); err != nil {
+		return false, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dq, err := s.read()
 	if err != nil {
-		return "", err
+		return false, err
+	}
+	size := 0
+	for _, queued := range dq.Items {
+		if queued.ID == id {
+			return false, nil
+		}
+		size += len(queued.Encrypted)
+	}
+	if limit > 0 && (len(dq.Items) >= limit || size >= maxLimitedBytes) {
+		return false, ErrFull
+	}
+	payload, err := json.Marshal(job)
+	if err != nil {
+		return false, err
+	}
+	sealed, err := s.protector.Protect(payload)
+	if err != nil {
+		return false, fmt.Errorf("encrypt queued document: %w", err)
 	}
 	dq.Items = append(dq.Items, item{ID: id, Status: "pending", QueuedAt: time.Now().UTC(), Encrypted: base64.StdEncoding.EncodeToString(sealed)})
-	if err := s.write(dq); err != nil {
-		return "", err
-	}
-	return id, nil
+	return true, s.write(dq)
 }
 
 func (s *Store) ClaimNext() (string, document.Job, bool, error) {

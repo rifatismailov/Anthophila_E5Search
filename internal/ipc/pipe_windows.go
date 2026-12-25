@@ -131,11 +131,6 @@ func handleRequest(file *os.File, handler Handler) {
 		_ = json.NewEncoder(file).Encode(response)
 		return
 	}
-	if err := job.Prepare(); err != nil {
-		response.Error = err.Error()
-		_ = json.NewEncoder(file).Encode(response)
-		return
-	}
 	response, err := handler(job)
 	if err != nil {
 		response.Accepted = false

@@ -22,9 +22,9 @@ const (
 
 type Info struct {
 	Name      string `json:"name,omitempty"`
-	Format    string `json:"format"`
-	SizeBytes int64  `json:"size_bytes"`
-	SHA256    string `json:"sha256"`
+	Format    string `json:"format,omitempty"`
+	SizeBytes int64  `json:"size_bytes,omitempty"`
+	SHA256    string `json:"sha256,omitempty"`
 	Path      string `json:"path,omitempty"`
 }
 

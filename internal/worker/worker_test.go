@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -92,5 +93,35 @@ func TestCriticalDocumentWritesEvidenceAndEventWithoutText(t *testing.T) {
 	it, err := ev.Load(r.EvidenceRef)
 	if err != nil || len(it.Fragments) != 1 || it.Fragments[0].Text != secret {
 		t.Fatalf("evidence must hold exactly the matched fragment: %+v %v", it, err)
+	}
+}
+
+type broken struct{}
+
+func (broken) Analyze(context.Context, document.Job) (analyzer.Analysis, error) {
+	return analyzer.Analysis{}, errors.New("model failure")
+}
+
+func TestFailedAnalysisIsReportedOnceAndRetried(t *testing.T) {
+	dir := t.TempDir()
+	q, _ := queue.Open(filepath.Join(dir, "q.json"), plainProtector{})
+	if _, err := q.Enqueue(document.Job{DocumentType: "md", Text: "x", DocumentSHA256: strings.Repeat("a", 64)}); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "r.json")
+	p := &Processor{Queue: q, Analyzer: broken{}, Results: result.NewStore(out)}
+	for i := 0; i < 2; i++ {
+		if _, err := p.ProcessOne(context.Background()); err == nil {
+			t.Fatal("failure not returned")
+		}
+	}
+	p.Analyzer = fake{analyzer.Analysis{Verdict: analyzer.VerdictNoMatch}}
+	if ok, err := p.ProcessOne(context.Background()); !ok || err != nil {
+		t.Fatal(ok, err)
+	}
+	raw, _ := os.ReadFile(out)
+	ls := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(ls) != 2 || !strings.Contains(ls[0], `"error_code":"analysis_failed"`) || !strings.Contains(ls[1], `"verdict":"no_match"`) {
+		t.Fatalf("%s", raw)
 	}
 }

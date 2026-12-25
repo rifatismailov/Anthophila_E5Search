@@ -76,6 +76,14 @@ func (p *Processor) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	analysis, analyzeErr := p.Analyzer.Analyze(ctx, job)
 	if analyzeErr != nil {
+		if ctx.Err() == nil { // not a service stop
+			failed := result.FromJob(id, job)
+			failed.CheckedAt, failed.Status, failed.Verdict = time.Now().UTC(), result.StatusError, result.VerdictError
+			failed.ErrorCode = "analysis_failed" // one event per job, the retries are silent
+			if err := p.Results.Append(failed); err != nil {
+				log.Printf("E5Search: error event not written: %v", err)
+			}
+		}
 		return fail(analyzeErr)
 	}
 	if analysis.Matches == nil {
@@ -85,16 +93,9 @@ func (p *Processor) ProcessOne(ctx context.Context) (bool, error) {
 	if len(analysis.Matches) != 0 {
 		status = "matches_found"
 	}
-	record := result.Record{
-		JobID:        id,
-		CheckedAt:    time.Now().UTC(),
-		Status:       status,
-		Verdict:      analysis.Verdict,
-		VerdictScore: analysis.Score,
-		Document:     job.Document,
-		Metadata:     job.Metadata,
-		Matches:      analysis.Matches,
-	}
+	record := result.FromJob(id, job)
+	record.CheckedAt, record.Status = time.Now().UTC(), status
+	record.Verdict, record.VerdictScore, record.Matches = analysis.Verdict, analysis.Score, analysis.Matches
 	if record.Document.Name == "" {
 		record.Document.Name = "(name not supplied)"
 	}

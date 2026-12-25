@@ -1,0 +1,38 @@
+<!-- E5Search — пропозиція правил менеджера Wazuh, сегмент 19 (101901–101999), група seg_e5search.
+     Потрібен декодер 0004-e5search_decoder.xml. Перевірка: /var/ossec/bin/wazuh-analysisd -t і wazuh-logtest.
+     З подією DocScan зводити за document.sha256 (E5Search) = docfile.sha256 (DocScan). -->
+<group name="seg_e5search,">
+
+  <rule id="101901" level="0">
+    <decoded_as>e5search-json</decoded_as>
+    <field name="source">^e5search$</field>
+    <description>E5Search: $(verdict) $(document.path)</description>
+    <group>e5search,seg_e5search,</group>
+  </rule>
+
+  <!-- Рівень 10, а не 12: на тестовому корпусі поріг 0.875 дає 4 хибні з 30, тож це кандидат для оператора,
+       а не підтверджений витік. 12 — типовий поріг листів (email_alert_level) і рівень DocScan HIGH. -->
+  <rule id="101902" level="10">
+    <if_sid>101901</if_sid>
+    <field name="verdict">^critical_candidate$</field>
+    <description>E5Search: можлива критична інформація — $(document.path) | схожість $(verdict_score) | правила DocScan: $(docscan.rules) | SHA256 $(document.sha256)</description>
+    <group>e5search_critical,e5search,seg_e5search,</group>
+  </rule>
+
+  <!-- лише індекс -->
+  <rule id="101903" level="3">
+    <if_sid>101901</if_sid>
+    <field name="verdict">^no_match$</field>
+    <description>E5Search: критичної інформації не знайдено — $(document.path)</description>
+    <group>e5search_no_match,e5search,seg_e5search,</group>
+  </rule>
+
+  <!-- документ НЕ перевірено: відхилений запис або помилка аналізу -->
+  <rule id="101904" level="5">
+    <if_sid>101901</if_sid>
+    <field name="status" type="pcre2">^(rejected|error)$</field>
+    <description>E5Search: документ не перевірено ($(status), $(error_code)) — SHA256 $(document.sha256)</description>
+    <group>e5search_error,e5search,seg_e5search,</group>
+  </rule>
+
+</group>

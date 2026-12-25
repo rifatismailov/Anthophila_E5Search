@@ -1,0 +1,10 @@
+<!--
+  E5Search (E5Search-results.json). Покласти в /var/ossec/etc/decoders-pre/ поруч із 0005-docscan_decoder.xml.
+  Ім'я файлу має сортуватись ПЕРЕД 0005: подія E5Search містить metadata.source = "docscan", тож рядок
+  "source":"docscan" є і в ній, і prematch декодера docscan-json інакше забрав би її собі.
+-->
+<decoder name="e5search-json">
+  <prematch>"integration":"anthophila_e5search"</prematch>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+  <json_null_field>discard</json_null_field>
+</decoder>
