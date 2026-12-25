@@ -409,6 +409,48 @@ func TestLongLineIsRejectedInParts(t *testing.T) {
 	}
 }
 
+func TestMergedLine(t *testing.T) {
+	invalid := strings.Replace(line(2), `"start":0`, `"start":1`, 1)
+	for name, c := range map[string]struct {
+		line             string
+		queued, rejected int
+	}{
+		"two documents":             {line(1) + line(2), 2, 0},
+		"document and a cut one":    {line(1) + line(2)[:200], 1, 1},
+		"invalid one in the middle": {line(1) + invalid + line(3), 2, 1},
+		"many values":               {line(1) + strings.Repeat("{}", 500), 1, maxPieces},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			e.write(queueName, c.line, line(8))
+			// a crash before the delete: the same pieces must be recognised
+			e.fs.noDelete = true
+			if e.in.Cycle(context.Background()) == nil {
+				t.Fatal("the delete failure was not reported")
+			}
+			e.want(c.queued+1, 1, c.rejected)
+			e.fs.noDelete = false
+			e.restart()
+			e.cycle()
+			e.want(c.queued+1, 0, c.rejected)
+			if n := len(e.events()); n != c.rejected {
+				t.Fatalf("%d rejection events", n)
+			}
+		})
+	}
+}
+
+func TestCutDocumentIsKeptWhole(t *testing.T) {
+	e := newEnv(t)
+	cut := line(2)[:200]
+	e.write(queueName, line(1)+cut)
+	e.cycle()
+	raw, err := os.ReadFile(filepath.Join(e.data, "rejected", "20261225T100000Z-42-1.2.bin"))
+	if plain, _ := (xorProtector{}).Unprotect(raw); err != nil || string(plain) != cut {
+		t.Fatalf("%v %q", err, plain)
+	}
+}
+
 func TestCycleSizeLimit(t *testing.T) {
 	e := newEnv(t)
 	e.write(queueName, line(1), line(2), line(3))

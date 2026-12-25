@@ -67,7 +67,10 @@ func TestCheckACL(t *testing.T) {
 		weak  bool
 	}{
 		{"docscan folder", sidAdmins, good, false},
-		{"users may read", sidSystem, with(ace{0, read, users}), false},
+		{"users read", sidSystem, with(ace{0, read, users}), true},
+		{"everyone generic read", sidSystem, with(ace{0, 0x80000000, "S-1-1-0"}), true},
+		{"authenticated users list", sidSystem, with(ace{0, 0x1, "S-1-5-11"}), true},
+		{"users read permissions only", sidSystem, with(ace{0, 0x20000, users}), false},
 		{"users denied", sidSystem, with(ace{1, full, users}), false},
 		{"owned by a user", "S-1-5-21-1-2-3-1001", good, true},
 		{"users write", sidSystem, with(ace{0, 0x2, users}), true},

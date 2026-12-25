@@ -17,7 +17,7 @@ var (
 	// ErrBusy: another program holds the file open.
 	ErrBusy = errors.New("file is open in another program")
 	// ErrWeakACL: somebody other than SYSTEM and Administrators owns the folder
-	// or may write to it.
+	// or may read or write it.
 	ErrWeakACL = errors.New("folder ACL is weak")
 )
 
@@ -31,7 +31,8 @@ type File interface {
 
 // FS is what the intake needs from the file system; tests substitute it.
 type FS interface {
-	// CheckDir verifies that dir is a real folder only administrators can change.
+	// CheckDir verifies that dir is a real folder only administrators can read
+	// and change.
 	CheckDir(dir string) error
 	List(dir string) ([]string, error)
 	// Inspect checks a file without reading it and without getting in the way
@@ -87,6 +88,10 @@ const (
 	// themselves the right to: write/append data, write EA, delete child, write
 	// attributes, DELETE, WRITE_DAC, WRITE_OWNER, GENERIC_ALL, GENERIC_WRITE.
 	writeMask = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000
+
+	// FILE_READ_DATA (list a folder) and GENERIC_READ: the files hold the full
+	// plain text of documents, so reading them is already a leak.
+	readMask = 0x1 | 0x80000000
 )
 
 func trusted(sid string) bool { return sid == sidSystem || sid == sidAdmins }
@@ -106,6 +111,9 @@ func checkACL(owner string, aces []ace) error {
 		} // any other type is not understood here, so it is not trusted
 		if a.Mask&writeMask != 0 {
 			return fmt.Errorf("%w: write access for %s", ErrWeakACL, a.SID)
+		}
+		if a.Mask&readMask != 0 {
+			return fmt.Errorf("%w: read access for %s", ErrWeakACL, a.SID)
 		}
 	}
 	return nil

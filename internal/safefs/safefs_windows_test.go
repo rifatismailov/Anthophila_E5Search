@@ -58,6 +58,8 @@ func TestBusyWhileWriterHasTheFile(t *testing.T) {
 func TestFolderACL(t *testing.T) {
 	for sddl, weak := range map[string]bool{
 		"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)":                 false,
+		"O:BAD:P(D;OICI;FA;;;BU)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)": false,
+		"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FR;;;BU)": true,
 		"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FW;;;BU)": true,
 		"O:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FW;;;WD)": true,
 	} {

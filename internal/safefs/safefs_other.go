@@ -19,7 +19,7 @@ func (OS) CheckDir(dir string) error {
 	if !st.IsDir() {
 		return fmt.Errorf("%s: %w", dir, ErrUnsafe)
 	}
-	if st.Mode().Perm()&0o022 != 0 {
+	if st.Mode().Perm()&0o066 != 0 {
 		return fmt.Errorf("%s: %w", dir, ErrWeakACL)
 	}
 	return nil

@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -30,6 +31,7 @@ const (
 	renameTries   = 10
 	renamePause   = time.Second
 	logEvery      = time.Hour // for a condition that lasts
+	maxPieces     = 100       // objects taken apart in one line
 )
 
 var sendingName = regexp.MustCompile(`^critical\.sending-([A-Za-z0-9-]{1,64})\.json$`)
@@ -280,18 +282,59 @@ func (in *Intake) line(r *bufio.Reader, key string, number int) (int64, error) {
 	}
 	job, err := document.DecodeStrict(buf)
 	if err == nil {
-		if _, err = in.Service.Accept(job, src); err == nil {
-			return total, nil
-		}
-		if !errors.Is(err, intake.ErrInvalid) {
+		return total, in.store(job, nil, buf, src, base, number)
+	}
+	// Parallel writers of DocScan can run two documents together in one line.
+	pieces := splitObjects(buf)
+	if len(pieces) < 2 {
+		return total, in.store(job, err, buf, src, base, number)
+	}
+	for i, piece := range pieces {
+		job, err := document.DecodeStrict(piece)
+		place := intake.Source{Intake: src.Intake, Key: fmt.Sprintf("%s.%d", src.Key, i+1)}
+		if err := in.store(job, err, piece, place, fmt.Sprintf("%s.%d", base, i+1), number); err != nil {
 			return 0, err
 		}
 	}
-	if saveErr := in.Service.SaveRejected(base+".bin", buf); saveErr != nil {
-		return 0, saveErr
+	return total, nil
+}
+
+// store queues a decoded document, or keeps raw as rejected when it was not
+// decoded (decodeErr) or is not valid. An error means neither was done.
+func (in *Intake) store(job document.Job, decodeErr error, raw []byte, src intake.Source, base string, number int) error {
+	err := decodeErr
+	if err == nil {
+		if _, err = in.Service.Accept(job, src); err == nil || !errors.Is(err, intake.ErrInvalid) {
+			return err
+		}
 	}
-	return total, in.Service.Reject(intake.Rejection{Name: base + ".bin", Line: number, SHA256: document.SHA256Of(buf),
+	if saveErr := in.Service.SaveRejected(base+".bin", raw); saveErr != nil {
+		return saveErr
+	}
+	return in.Service.Reject(intake.Rejection{Name: base + ".bin", Line: number, SHA256: document.SHA256Of(raw),
 		Reason: err.Error(), Code: "invalid_document"}, src)
+}
+
+// splitObjects cuts a line into its complete JSON values, followed by the rest
+// that is not one. The result depends only on the line, so the numbers of the
+// pieces are the same after a restart.
+func splitObjects(line []byte) [][]byte {
+	var pieces [][]byte
+	dec := json.NewDecoder(bytes.NewReader(line))
+	var start int64
+	for len(pieces) < maxPieces {
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			break
+		}
+		end := dec.InputOffset()
+		pieces = append(pieces, line[start:end])
+		start = end
+	}
+	if rest := line[start:]; len(bytes.TrimSpace(rest)) != 0 {
+		pieces = append(pieces, rest)
+	}
+	return pieces
 }
 
 // logHourly logs a condition that lasts at most once an hour.
