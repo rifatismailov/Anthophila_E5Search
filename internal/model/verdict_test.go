@@ -32,7 +32,7 @@ func TestCalibrationAndVerdict(t *testing.T) {
 	}
 	e := &Engine{cal: loaded}
 	mk := func(id, title string, sim float64) result.Match {
-		return result.Match{PositionID: id, SectionTitle: title, Similarity: sim}
+		return result.Match{PositionID: id, SectionTitle: title, Similarity: result.Decimal(sim)}
 	}
 	// near the clean baseline -> no match, no matches listed
 	got := e.verdict([]result.Match{mk("1.1", "A", 0.805), mk("2.1", "B", 0.80)})

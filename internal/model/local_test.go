@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/rifatismailov/Anthophila_E5Search/internal/document"
@@ -20,7 +21,13 @@ func TestAnalyzeRealModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer e.Close()
-	m, err := e.Analyze(context.Background(), document.Job{Text: "Відомості про склад та чисельність військових частин Збройних Сил України."})
+	// Analyze reads the fragments; the queue and the worker always call Prepare first.
+	job := document.Job{DocumentType: "txt", DocumentSHA256: strings.Repeat("a", 64),
+		Text: "Відомості про склад та чисельність військових частин Збройних Сил України."}
+	if err := job.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	m, err := e.Analyze(context.Background(), job)
 	if err != nil || len(m.Matches) == 0 {
 		t.Fatalf("matches=%d err=%v", len(m.Matches), err)
 	}

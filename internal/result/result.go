@@ -25,8 +25,8 @@ type Match struct {
 	PositionID    string  `json:"position_id"`
 	SectionTitle  string  `json:"section_title"`
 	Category      string  `json:"category,omitempty"`
-	Similarity    float64 `json:"similarity"`
-	ZScore        float64 `json:"z_score,omitempty"`
+	Similarity    Decimal `json:"similarity"`
+	ZScore        Decimal `json:"z_score,omitempty"`
 	FragmentIndex int     `json:"fragment_index"`
 	Locator       string  `json:"locator,omitempty"`
 }
@@ -56,7 +56,7 @@ type Record struct {
 	CheckedAt    time.Time      `json:"checked_at"`
 	Status       string         `json:"status"`
 	Verdict      string         `json:"verdict"`
-	VerdictScore float64        `json:"verdict_score"`
+	VerdictScore Decimal        `json:"verdict_score"`
 	ErrorCode    string         `json:"error_code,omitempty"`
 	Document     document.Info  `json:"document,omitzero"`
 	DocScan      *DocScan       `json:"docscan,omitempty"`

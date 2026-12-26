@@ -156,10 +156,10 @@ func (e *Engine) Analyze(ctx context.Context, j document.Job) (analyzer.Analysis
 		// Default: the verdict is the raw cosine-similarity threshold.
 		out := analyzer.Analysis{Verdict: analyzer.VerdictNoMatch}
 		if len(all) > 0 {
-			out.Score = all[0].Similarity
+			out.Score = float64(all[0].Similarity)
 		}
 		for _, m := range all {
-			if m.Similarity < e.threshold {
+			if float64(m.Similarity) < e.threshold {
 				break // all is sorted by similarity
 			}
 			out.Verdict = analyzer.VerdictCritical
@@ -178,8 +178,8 @@ func (e *Engine) Analyze(ctx context.Context, j document.Job) (analyzer.Analysis
 func (e *Engine) verdict(all []result.Match) analyzer.Analysis {
 	var scored []result.Match
 	for _, m := range all {
-		if z, ok := e.cal.Z(m.PositionID, m.Similarity); ok {
-			m.ZScore = z
+		if z, ok := e.cal.Z(m.PositionID, float64(m.Similarity)); ok {
+			m.ZScore = result.Decimal(z)
 			scored = append(scored, m)
 		}
 	}
@@ -188,14 +188,14 @@ func (e *Engine) verdict(all []result.Match) analyzer.Analysis {
 	if len(scored) == 0 {
 		return a
 	}
-	a.Score = scored[0].ZScore
+	a.Score = float64(scored[0].ZScore)
 	if a.Score < e.cal.ZThreshold {
 		return a
 	}
 	a.Verdict = analyzer.VerdictCritical
 	seen := map[string]bool{}
 	for _, m := range scored {
-		if m.ZScore < e.cal.ZThreshold || seen[m.SectionTitle] {
+		if float64(m.ZScore) < e.cal.ZThreshold || seen[m.SectionTitle] {
 			continue
 		}
 		seen[m.SectionTitle] = true
@@ -245,7 +245,7 @@ func (e *Engine) ScoreFragments(ctx context.Context, fragments []document.Fragme
 			return nil, fmt.Errorf("semantic analysis: %w", err)
 		}
 		for _, p := range e.positions {
-			s := dot(p.Vec, v[0])
+			s := result.Decimal(dot(p.Vec, v[0]))
 			if cur, ok := best[p.ID]; !ok || s > cur.Similarity {
 				best[p.ID] = result.Match{PositionID: p.ID, SectionTitle: p.Title, Category: p.Category, Similarity: s,
 					FragmentIndex: c.index, Locator: fmt.Sprintf("char:%d-%d", c.lo, c.hi)}

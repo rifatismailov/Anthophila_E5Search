@@ -62,7 +62,7 @@ func main() {
 		}
 		r := row{File: filepath.Base(f), Scores: map[string]float64{}}
 		for _, m := range all {
-			r.Scores[m.PositionID] = m.Similarity
+			r.Scores[m.PositionID] = float64(m.Similarity)
 		}
 		r.Best = all[0].Locator
 		rows = append(rows, r)

@@ -95,7 +95,7 @@ func (p *Processor) ProcessOne(ctx context.Context) (bool, error) {
 	}
 	record := result.FromJob(id, job)
 	record.CheckedAt, record.Status = time.Now().UTC(), status
-	record.Verdict, record.VerdictScore, record.Matches = analysis.Verdict, analysis.Score, analysis.Matches
+	record.Verdict, record.VerdictScore, record.Matches = analysis.Verdict, result.Decimal(analysis.Score), analysis.Matches
 	if record.Document.Name == "" {
 		record.Document.Name = "(name not supplied)"
 	}
