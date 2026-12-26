@@ -1,4 +1,4 @@
-<!-- E5Search — пропозиція правил менеджера Wazuh, сегмент 19 (101901–101999), група seg_e5search.
+<!-- E5Search — правила менеджера Wazuh, сегмент 19 (101901–101999), група seg_e5search.
      Потрібен декодер 0004-e5search_decoder.xml. Перевірка: /var/ossec/bin/wazuh-analysisd -t і wazuh-logtest.
      З подією DocScan зводити за document.sha256 (E5Search) = docfile.sha256 (DocScan). -->
 <group name="seg_e5search,">
@@ -10,8 +10,8 @@
     <group>e5search,seg_e5search,</group>
   </rule>
 
-  <!-- Рівень 10, а не 12: на тестовому корпусі поріг 0.875 дає 4 хибні з 30, тож це кандидат для оператора,
-       а не підтверджений витік. 12 — типовий поріг листів (email_alert_level) і рівень DocScan HIGH. -->
+  <!-- Рівень 10, а не 12: це кандидат, який має переглянути оператор, а не підтверджена знахідка (хибні
+       тривоги бувають, цифри в README). 12 — типовий поріг листів (email_alert_level) і рівень DocScan HIGH. -->
   <rule id="101902" level="10">
     <if_sid>101901</if_sid>
     <field name="verdict">^critical_candidate$</field>

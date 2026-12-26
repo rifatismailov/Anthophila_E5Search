@@ -17,7 +17,7 @@ type Config struct {
 	Catalog  string `json:"catalog"`
 	// CatalogMode is "categories" (default) or "titles".
 	CatalogMode string `json:"catalog_mode,omitempty"`
-	// Calibration is optional; without it the verdict is "not_calibrated".
+	// Calibration is optional; without it the verdict uses Threshold.
 	Calibration string  `json:"calibration,omitempty"`
 	Threshold   float64 `json:"threshold"`
 	// DocScanDir is the folder of the DocScan queue: empty is the default one,

@@ -13,8 +13,8 @@ const (
 	VerdictNoMatch  = "no_match"
 )
 
-// Analysis is the outcome for one document. Score is the highest calibrated
-// z-score over all catalog positions (0 when the engine is not calibrated).
+// Analysis is the outcome for one document. Score is the highest similarity
+// over all catalog positions, or the highest z-score with a calibration.
 type Analysis struct {
 	Verdict string
 	Score   float64
