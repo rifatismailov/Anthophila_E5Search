@@ -61,7 +61,7 @@ go build -o E5Search.exe ./cmd/e5search
 
 ## Що потрібно мати поруч
 
-- Каталог моделі `multilingual-e5-small` у форматі Hugging Face: `model.safetensors`, `config.json`, `tokenizer.json`, `sentencepiece.bpe.model`. Він займає близько 450 МБ.
+- Каталог моделі `multilingual-e5-small` у форматі Hugging Face, близько 450 МБ. Найпростіше копіювати його цілком, разом із підтеками. Без цих файлів модель не завантажиться: `model.safetensors`, `config.json`, `modules.json`, `tokenizer_config.json`, `sentencepiece.bpe.model`, `1_Pooling/config.json`.
 - JSON-каталог пошукових позицій. Для кожної позиції використовуються поля `position_id`, `search_category`, `search_description` і `section_title`.
 
 Ні модель, ні каталог у репозиторії немає.
